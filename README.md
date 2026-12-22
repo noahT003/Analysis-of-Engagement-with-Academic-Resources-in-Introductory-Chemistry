@@ -10,7 +10,7 @@ Does engagement with academic resources make a meaningful difference for student
 Anonymized students from Fall 2023, Fall 2024, and Fall 2025 who took my university's introductory chemistry class and consented to have data taken of them. Lists exam results, engagement, and other metrics of their performance in class. There is no demographic information about the student, and the only data that exists of them pertains to their performance in this chemistry class.
 
 ## Tools Used
-R. Utilized ggplot2, tidyverse and lme4 packages.
+R. Utilized tidyverse(ggplot2, dpylr, etc.), ggalluvial, lmer4, lmertest, performance, DHARMa, performance, and ggeffects packages.
 
 ## Methods
 - Data Wrangling / Cleaning
