@@ -1,0 +1,124 @@
+---
+title: "checkingmodelconditions"
+author: "Noah Thomas"
+date: "2026-10-17"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+load in required libraries
+```{r}
+library(dplyr)
+library(tidyverse)
+library(ggplot2)
+library(lme4)
+library(lmerTest)
+library(ggeffects)
+library(performance)
+library(DHARMa)
+```
+
+we read in the data we received below for the merged file
+```{r}
+mergedf = read_excel("2023merged2024.xlsx")
+```
+
+data is cleaned and combinedquartile variable is added according to the multilevelmodels.rmd file
+```{r}
+mergedf$Engagement.sum = as.numeric(mergedf$Engagement.sum)
+mergedf$Instructor.code = as.factor(mergedf$Instructor.code)
+mergedf$ExamFinal.Score_raw[mergedf$ExamFinal.Score_raw == 0] = NA
+mergedf$Engagement.workshops = as.factor(mergedf$Engagement.workshops)
+mergedf$Engagement.faculty = as.factor(mergedf$Engagement.faculty)
+mergedf$Engagement.TLC.studygroups = as.factor(mergedf$Engagement.TLC.studygroups)
+mergedf$Engagement.TLC.tutoring = as.factor(mergedf$Engagement.TLC.tutoring)
+
+mergedf$combinedquartile = ifelse(mergedf$Quantitative.Score >= 10.25, "1st", ifelse(mergedf$Quantitative.Score >= 8.75, "2nd", ifelse(mergedf$Quantitative.Score >= 6.75, "3rd", "4th")))
+mergedf$finalexamzscores = as.numeric(scale(mergedf$ExamFinal.Score_raw))
+```
+
+In this file, we check model assumptions of our most predictive multilevel models for the 3 scenarios. This files covers the DFW and final exam score scenario. We conclude the model form of mod6 to be the best kind of models in terms of significance / prediction for these 2 scenarios. While it is definitely more significant for the DFW scenario, it is still decent with the final exam score scenario.
+
+We check the final exam score scenario first
+
+```{r}
+mod6 = lmer(ExamFinal.Score_raw ~ combinedquartile + Engagement.sum + combinedquartile:Engagement.sum + (1 | Instructor.code), data = mergedf)
+summary(mod6)
+```
+
+```{r}
+r2(mod6)
+```
+```{r}
+qqnorm(resid(mod6),col = "steelblue")
+qqline(resid(mod6))
+```
+
+```{r}
+plot(mod6, main = "Residuals V.S. Fitted", xlab = "Fitted Values", ylab = "Residuals", col = "steelblue")
+```
+
+```{r}
+ranef_list <- ranef(mod6, condVar = TRUE)
+qqnorm(ranef_list$Instructor.code[,"(Intercept)"], main = "Normal Q-Q Plot for Random Effects", col = "steelblue")
+qqline(ranef_list$Instructor.code[,"(Intercept)"])
+#names(ranef_list)
+#str(ranef_list)
+```
+
+Looking at the normal qq plot, we observe the data is mostly linear, becoming less linear at the tails. Thus, it is reasonable to say the data is approximately normal. In the residuals v.s. fitted plot, we observe the residuals are randomly scattered. However, some residuals seem to clump moreso on the right side, but I do not believe it is enough to the point that the residuals do not have constant variance Finally, we observe in the normal qqplot for random effects that the points are approximately linear with an exception for a low extreme outlier, so we conclude the random effects are approximately normal. With this, it is reasonable to conclude that the conditions are fulfilled and this model is a good fit
+
+
+Now we assess the respective model for the DFW scenario
+```{r}
+logmod6 = glmer(DFW.Counter ~ combinedquartile + Engagement.sum + combinedquartile:Engagement.sum + (1 | Instructor.code), data = mergedf, family = binomial)
+summary(logmod6)
+```
+```{r}
+sim_res = simulateResiduals(
+  fittedModel = logmod6,
+  n = 200
+)
+
+plotQQunif(sim_res, main = "Normal Q-Q Plot", col = "steelblue")
+```
+```{r}
+plotResiduals(sim_res, form = fitted(logmod6), main = "Residuals V.S. Predicted", ylab = "DHARMa Residuals", xlab = "Fitted Values", col = "steelblue")
+```
+
+```{r}
+ranef_list <- ranef(logmod6, condVar = TRUE)
+qqnorm(ranef_list$Instructor.code[,"(Intercept)"], main = "Normal Q-Q Plot for Random Effects", col = "steelblue")
+qqline(ranef_list$Instructor.code[,"(Intercept)"])
+```
+For this analysis we used the DHARMa package to simulate residuals for our logistic regression model.  For the normal qqplot, we observe the simulated data is mostly linear. Thus, it is reasonable to say the data is approximately normal. In the residuals v.s. fitted plot, we observe the residuals are randomly scattered with constant variation (no fanning). Finally, we observe in the normal qqplot for random effects that the points are approximately linear, so we conclude the random effects are approximately normal. With this, it is reasonable to conclude that the conditions are fulfilled and this model is a good fit
+
+We now check the zscore version of the final exam score to see if we can lessen the impact of the outlier
+```{r}
+zmod6 = lmer(finalexamzscores ~ combinedquartile + Engagement.sum + combinedquartile:Engagement.sum + (1 | Instructor.code), data = mergedf)
+summary(zmod6)
+```
+```{r}
+qqnorm(resid(zmod6),col = "steelblue")
+qqline(resid(zmod6))
+```
+
+```{r}
+plot(zmod6, main = "Residuals V.S. Fitted", xlab = "Fitted Values", ylab = "Residuals", col = "steelblue")
+```
+
+```{r}
+ranef_list <- ranef(zmod6, condVar = TRUE)
+qqnorm(ranef_list$Instructor.code[,"(Intercept)"], main = "Normal Q-Q Plot for Random Effects", col = "steelblue")
+qqline(ranef_list$Instructor.code[,"(Intercept)"])
+#names(ranef_list)
+#str(ranef_list)
+```
+Essentially the same as the non zscore model. outliers are still present. however the model conditions are still fulfilled
+
+
+In conclusion, all models fulfill the conditions to be a valid model. We conclude the work in this file here
+

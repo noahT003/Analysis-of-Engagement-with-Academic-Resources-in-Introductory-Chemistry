@@ -1,0 +1,359 @@
+---
+title: "2024models"
+author: "Noah Thomas"
+date: "2026-10-17"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+load in required libraries
+```{r}
+library(dplyr)
+library(tidyverse)
+library(ggplot2)
+library(lme4)
+library(readxl)
+library(lmerTest)
+library(ggeffects)
+library(performance)
+```
+
+The purpose of this file is to do the same model making we did in multilevelmodels.rmd but only do it for the year of 2024. So for the most part it is just a copy and paste job from that file in terms of code
+
+```{r}
+data2024 = read.csv("2024ver2.csv", header = TRUE)
+```
+
+
+data is cleaned and combinedquartile variable is added according to the multilevelmodels.rmd file
+```{r}
+data2024$Engagement.sum = as.numeric(data2024$Engagement.sum)
+data2024$ExamFinal.Score_raw = as.numeric(data2024$ExamFinal.Score_raw)
+data2024$Instructor.code = as.factor(data2024$Instructor.code)
+data2024$ExamFinal.Score_raw[data2024$ExamFinal.Score_raw == 0] = NA
+data2024$Engagement.workshops = as.factor(data2024$Engagement.workshops)
+data2024$Engagement_faculty = as.factor(data2024$Engagement_faculty)
+data2024$Engagement.TLC.studygroups = as.factor(data2024$En gagement.TLC.studygroups)
+data2024$Engagement.TLC.tutoring = as.factor(data2024$Engagement.TLC.tutoring)
+data2024$DFW.Counter = as.factor(data2024$DFW.Counter)
+```
+
+we remake the quartiles variable according to the quartiles in 2024 alone
+```{r}
+quantile(data2024$Quantitative.Score, na.rm = TRUE)
+```
+
+```{r}
+data2024$combinedquartile = ifelse(data2024$Quantitative.Score >= 10.5, "1st", ifelse(data2024$Quantitative.Score >= 9, "2nd", ifelse(data2024$Quantitative.Score >= 6.5, "3rd", "4th")))
+```
+
+
+with this, we now start modelling with methods similar to how combined multilevel models
+
+```{r}
+mod1 = lmer(ExamFinal.Score_raw ~ Quantitative.Score + Engagement.sum + (1 | Instructor.code), data = data2024)
+summary(mod1)
+```
+```{r}
+r2(mod1)
+```
+similar r^2 to the combined model. pvalue of engagement is also similar
+
+```{r}
+mod2 = lmer(ExamFinal.Score_raw ~ Quantitative.Score + Engagement.sum + Quantitative.Score:Engagement.sum + (1 | Instructor.code), data = data2024)
+summary(mod2)
+```
+```{r}
+r2(mod2)
+```
+
+while not incredibly insignificant, the engagement terms still are not significant. this is different from the combined model. So maybe possibly this model has less predictive power? 
+
+intraclass correlation coefficient is also incredibly low, this model it is about 0.07
+
+```{r}
+mod3 = lmer(ExamFinal.Score_raw ~ Quantitative.Score + Engagement_faculty + Engagement.workshops + Engagement.TLC.studygroups + Engagement.TLC.tutoring + (1 | Instructor.code), data = data2024)
+summary(mod3)
+```
+```{r}
+r2(mod3)
+```
+
+
+tutoring1 was still found to be significant here like in the combined model. intraclass correlation coefficient is still very low (0.08)
+
+```{r}
+mod4 = lmer(ExamFinal.Score_raw ~ Quantitative.Score + Engagement_faculty + Engagement.workshops + Engagement.TLC.studygroups + Engagement.TLC.tutoring + Engagement_faculty:Quantitative.Score + Engagement.workshops:Quantitative.Score + Engagement.TLC.studygroups:Quantitative.Score + Engagement.TLC.tutoring:Quantitative.Score + (1 | Instructor.code), data = data2024)
+summary(mod4)
+```
+```{r}
+r2(mod4)
+```
+model here sucks like it does in the combined data. nothing of merit here
+
+```{r}
+mod5 = lmer(ExamFinal.Score_raw ~ combinedquartile + Engagement.sum + (1 | Instructor.code), data = data2024)
+summary(mod5)
+```
+```{r}
+r2(mod5)
+```
+very similar model output combined to the combined data except the intraclass correlation coeficient here is still very low
+
+```{r}
+mod6 = lmer(ExamFinal.Score_raw ~ combinedquartile + Engagement.sum + combinedquartile:Engagement.sum + (1 | Instructor.code), data = data2024)
+summary(mod6)
+```
+```{r}
+r2(mod6)
+```
+
+unfortunately, this model does not yield the same results as the combined model; the 4th quartile interaction term is not significant. While it is promising that the coefficient is positive, its lack of significance is not a good thing
+
+```{r}
+mod7 = lmer(ExamFinal.Score_raw ~ combinedquartile + Engagement_faculty + Engagement.workshops + Engagement.TLC.studygroups + Engagement.TLC.tutoring + (1 | Instructor.code), data = data2024)
+summary(mod7)
+```
+```{r}
+r2(mod7)
+```
+
+similar output compared to combined model
+
+```{r}
+mod8 = lmer(ExamFinal.Score_raw ~ combinedquartile + Engagement_faculty + Engagement.workshops + Engagement.TLC.studygroups + Engagement.TLC.tutoring + Engagement_faculty:combinedquartile + Engagement.workshops:combinedquartile + Engagement.TLC.studygroups:combinedquartile + Engagement.TLC.tutoring:combinedquartile + (1 | Instructor.code), data = data2024)
+summary(mod8)
+```
+```{r}
+r2(mod8)
+```
+
+almost nothing is significant... ouch
+
+I graph some of my model results to compare
+```{r}
+pred <- ggpredict(mod2, terms = c("Engagement.sum", "Quantitative.Score [10.5,8.5,6.5,3.5]"))
+head(pred)
+```
+with these predictions from the model (model 2) we graph them and their error bars
+```{r}
+ggplot(pred, aes(x = x, y = predicted, color = group)) +
+  geom_line(size = 1.2) +
+  geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = group), alpha = 0.2, color = NA) +
+  labs(
+    x = "Engagement Score",
+    y = "Predicted Final Exam Score",
+    color = "Quantitative Assessment\nScore of a Student",
+    fill = "Quantitative Assessment\nScore of a Student"
+  ) +
+  theme_minimal() + scale_color_brewer(palette = "Spectral", direction = -1) + scale_fill_brewer(palette = "Spectral", direction = -1) + ggtitle("Engagement is Associated With an Increase\nin Final Exam Score on Average") + theme(text = element_text(size = 12))
+```
+
+```{r}
+pred6 <- ggpredict(mod6, terms = c("Engagement.sum", "combinedquartile"))
+head(pred6)
+```
+
+```{r}
+ggplot(pred6, aes(x = x, y = predicted, color = group)) +
+  geom_line(size = 1.2) +
+  geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = group), alpha = 0.2, color = NA) +
+  labs(
+    x = "Engagement Score",
+    y = "Predicted Final Exam Score",
+    color = "Quantitative\nAssessment Quartile",
+    fill = "Quantitative\nAssessment Quartile"
+  ) +
+  theme_minimal() + ggtitle("Students in the 4th Quantitative Assessment Quartile\nBenefitted the Most from Engaging with Academic Resources") + theme(text = element_text(size = 12)) + scale_fill_brewer(palette = "Spectral") + scale_color_brewer(palette = "Spectral")
+```
+```{r}
+pred8 <- ggpredict(mod8, terms = c("Engagement.TLC.studygroups", "combinedquartile"))
+head(pred8)
+```
+
+```{r}
+ggplot(pred8, aes(x = x, y = predicted, color = group)) +
+  geom_point(size = 3) + geom_errorbar(
+    aes(ymin = conf.low, ymax = conf.high),
+    width = 0.1,
+    linewidth = 0.5, alpha = 0.6
+  ) + 
+  geom_line(aes(group = group), linewidth = 1) +
+  labs(
+    x = "Engagement with TLC Study Groups",
+    y = "Predicted Final Exam Score",
+    color = "Quantitative\nAssessment Quartile"
+  ) +
+  ggtitle("Students in the 4th Quartile Who Utilize TLC Study Groups\nOften See a Boost in Final Exam Grade on Average") + scale_color_brewer(palette = "Spectral") +  scale_x_discrete(breaks = c(0, 1, 2), labels = c("0" = "None", "1" = "Some", "2" = "Often")) + theme_minimal() + theme(text = element_text(size = 12))
+```
+
+these graphs are not nearly as powerful as the combined model graphs. While the increases are still there, much of these features arent even remotely significant
+
+i will explore the variables themselves to investigate why these models are so much weaker
+
+```{r}
+ggplot(data2024, aes(y = Instructor.code, x = ExamFinal.Score_raw)) + geom_boxplot() + theme_minimal() + xlab("Final Exam Score") + ylab("Instructor Code") + scale_y_discrete(labels = c("Professor_Z" = "Professor Z", "Professor_Y" = "Professor Y", "Professor_W" = "Professor W", "Professor_V" = "Professor V")) + ggtitle("Final Exam Score for Each Professor") + theme(text = element_text(size = 12))
+```
+
+the difference in final exam scores between profs is minimal, but the difference is still there
+
+```{r}
+ggplot(data2024, aes(x = as.factor(Engagement.sum), y = ExamFinal.Score_raw)) + geom_boxplot() + theme_minimal() + ylab("Final Exam Score") + xlab("Engagement Score") + ggtitle("Final Exam Score by Engagement Score") + theme(text = element_text(size = 12))
+```
+final exam scores feel varied here, but there mostly isn't a lot of variation, similar to the combined dataset
+
+```{r}
+ggplot(data2024, aes(x = combinedquartile, y = ExamFinal.Score_raw, fill = combinedquartile)) + geom_boxplot() + xlab("Quantitative Assessment Quartiles") + ylab("Final Exam Score") + scale_fill_brewer(palette = "Spectral") + theme_minimal() + theme(legend.position = "none",text = element_text(size = 12)) + ggtitle("Final Exam Scores For Each Quantitative\nAssessment Score Quartile") 
+```
+also like the combined data set, the final exam score seems to differentiate between the quant quartiles
+
+We can see there really is less variation in these features when compared against final exam score. using professor was not nearly as effective in the 2024 models compared to the combined model
+
+Now we explore the scenario with DFW rates
+
+```{r}
+logmod1 = glmer(DFW.Counter ~ Quantitative.Score + Engagement.sum + (1 | Instructor.code), data = data2024, family = binomial)
+summary(logmod1)
+```
+like the last models: very similar model output in terms of coefficients / pvalues. it is good engagement is still significant here
+
+intraclass correlation coefficient: 0.6163/(0.6163 + $\pi^2/3$) = 0.1578. Much higher than the previous scenario's models. multilevel modelling may be more justified here
+
+```{r}
+logmod2 = glmer(DFW.Counter ~ Quantitative.Score + Engagement.sum + Quantitative.Score:Engagement.sum + (1 | Instructor.code), data = data2024, family = binomial)
+summary(logmod2)
+```
+
+similar ICC to the previous model, which is good. Results are essentially the same as the 2023-2024 model but less significant
+
+```{r}
+logmod3 = glmer(DFW.Counter ~ Quantitative.Score + Engagement_faculty + Engagement.TLC.studygroups + Engagement.TLC.tutoring + Engagement.workshops + (1 | Instructor.code), data = data2024, family = binomial)
+summary(logmod3)
+```
+not a shred of significance in the engagement terms. unfortunate but expected
+
+```{r}
+logmod4 = glmer(DFW.Counter ~ Quantitative.Score + Engagement_faculty + Engagement.TLC.studygroups + Engagement.TLC.tutoring + Engagement.workshops + Engagement_faculty:Quantitative.Score + Engagement.TLC.studygroups:Quantitative.Score + Engagement.TLC.tutoring:Quantitative.Score + Engagement.workshops:Quantitative.Score + (1 | Instructor.code), data = data2024, family = binomial)
+summary(logmod4)
+```
+many features are super insignificant. the intercept and quant assessment is even dragged down. much worse than 2023-2024 equivalent
+
+```{r}
+logmod5 = glmer(DFW.Counter ~ combinedquartile + Engagement.sum + (1 | Instructor.code), data = data2024, family = binomial)
+summary(logmod5)
+```
+interestingly, not all quartiles are significant. this is the same as the 2023-2024 model. this model still performs good though, which is good. however ICC seems to slightly decrease
+
+```{r}
+logmod6 = glmer(DFW.Counter ~ combinedquartile + Engagement.sum + combinedquartile:Engagement.sum + (1 | Instructor.code), data = data2024, family = binomial)
+summary(logmod6)
+```
+there are strange coefficients in this model. how does the 2ndquartile interaction term have a lower coefficient than the 4th quartile interaction term? i would be interested to graph this. sadly this model is still unfortunate, since the 2023-2024 version was one of the most predictive and this model for 2024 isn't great outside of the 4th quartile being significant
+
+```{r}
+logmod7 = glmer(DFW.Counter ~ combinedquartile + Engagement_faculty + Engagement.TLC.studygroups + Engagement.TLC.tutoring + Engagement.workshops + (1 | Instructor.code), data = data2024, family = binomial)
+summary(logmod7)
+```
+ICC: 0.1694, which isn't bad
+we cannot extract much in terms of interpretation for this model since so many variables are insignificant. we look at our final model to see if  we can find anything
+
+```{r}
+logmod8 = glmer(DFW.Counter ~ combinedquartile + Engagement_faculty + Engagement.TLC.studygroups + Engagement.TLC.tutoring + Engagement.workshops + Engagement_faculty:combinedquartile + Engagement.TLC.studygroups:combinedquartile + Engagement.TLC.tutoring:combinedquartile + Engagement.workshops:combinedquartile + (1 | Instructor.code), data = data2024, family = binomial)
+summary(logmod8)
+```
+just terrible for every engagegemtn variable. at least the ICC is high?
+
+now i graph some of my results to compare
+
+```{r}
+logpred6 <- ggpredict(logmod6, terms = c("Engagement.sum", "combinedquartile"))
+head(logpred6)
+```
+
+```{r}
+ggplot(logpred6, aes(x = x, y = predicted, color = group)) +
+  geom_line(size = 1.2) +
+  geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = group), alpha = 0.2, color = NA) +
+  labs(
+    x = "Engagement Score",
+    y = "Predicted Probability of Being DFW",
+    color = "Quantitative\nAssessment Quartile",
+    fill = "Quantitative\nAssessment Quartile"
+  ) +
+  theme_minimal() + scale_fill_brewer(palette = "Spectral") + scale_color_brewer(palette = "Spectral") + theme(text = element_text(size = 12)) + ggtitle("High Engagement is Associated With a Massive Drop in\nProbability of Being DFW for Those in the 4th Quartile")
+```
+while the graph being roughly the same shape is good, thr 4th quartile doesnt touch any quartiles and no interaction terms are significant so the interpretation is moot
+
+```{r}
+logpred2 = ggpredict(logmod2, terms = c("Engagement.sum", "Quantitative.Score [10.5,8.5,6.5,3.5]"))
+head(logpred2)
+```
+
+```{r}
+ggplot(logpred2, aes(x = x, y = predicted, color = group)) +
+  geom_line(size = 1.2) +
+  geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = group), alpha = 0.2, color = NA) +
+  labs(
+    x = "Engagement Score",
+    y = "Predicted Probability of Being DFW",
+    color = "Quantitative Assessment\nScore of a Student",
+    fill = "Quantitative Assessment\nScore of a Student"
+  ) +
+  theme_minimal() + scale_color_brewer(palette = "Spectral", direction = -1) + scale_fill_brewer(palette = "Spectral", direction = -1) + ggtitle("Engagement is Associated With a Decrease\nin Probability of Being DFW on Average") + theme(text = element_text(size = 12)) + scale_y_continuous(limits = c(0, 1), breaks = c(0.2,0.4,0.6,0.8, 1))
+```
+```{r}
+ggplot(data2024, aes(x = data2024$DFW.Counter, y = data2024$Engagement.sum)) + geom_boxplot() + theme_minimal()  + ggtitle("Engagement Score by Whether Students Were DFW or Not") + xlab("DFW?") + ylab("Engagement Score") + scale_x_discrete(labels = c("0" = "No", "1" = "Yes")) + theme(text = element_text(size = 12))
+```
+
+```{r}
+ggplot(data2024, aes(x = data2024$DFW.Counter, y = data2024$Quantitative.Score)) + geom_boxplot() + theme_minimal() + ggtitle("Quantitative Exam Score by Whether\nStudents Were DFW or Not") + xlab("DFW?") + ylab("Quantitative Assessment Score") + scale_x_discrete(labels = c("0" = "No", "1" = "Yes")) + theme(text = element_text(size = 12))
+```
+
+
+```{r}
+plot_data <- data2024 %>%
+  group_by(Instructor.code) %>%
+  summarise(
+    proportion = sum(DFW.Counter == "1") / n()
+  )
+
+ggplot(plot_data, aes(y = Instructor.code, x = proportion)) +
+  geom_col(fill = "white", color = "black") + theme_minimal() + ggtitle("Proportion of DFW Students for Each Professor") + scale_y_discrete(labels = c("Professor_Z" = "Professor Z", "Professor_Y" = "Professor Y", "Professor_W" = "Professor W", "Professor_V" = "Professor V")) + ggtitle("Proportion of DFW Students for Each Professor") + ylab("Instructor Code") + xlab("Proportion of DFW Students") + scale_x_continuous(limits = c(0, 0.4), breaks = c(0.1,0.2,0.3,0.4)) + theme(text = element_text(size = 12)) 
+```
+Some of these graphs make sense, such as the proportion of DFW students for each professor, which is definitely what lead to higher ICC values.However, at the end of the day, these variables are all super insignificant in the modelling so its hard to go through with all of these models
+
+With our ICC for our first scenario being very low, i am curious to check the multilevel mode performance vs the basic model performance. we make and graph some models for final exa score below
+
+
+```{r}
+basicmod2 = lm(ExamFinal.Score_raw ~ Quantitative.Score + Engagement.sum + Quantitative.Score:Engagement.sum + Instructor.code, data = data2024)
+summary(basicmod2)
+```
+
+```{r}
+basicmod6 = lm(ExamFinal.Score_raw ~ combinedquartile + Engagement.sum + combinedquartile:Engagement.sum + Instructor.code, data = data2024)
+summary(basicmod6)
+```
+We see these 2 models perform mostly the same if not a little worse than the multilevel models. we graph basicmod6 to see if it looks similar
+
+```{r}
+basicpred6 <- ggpredict(basicmod6, terms = c("Engagement.sum", "combinedquartile"))
+head(basicpred6)
+```
+
+```{r}
+ggplot(basicpred6, aes(x = x, y = predicted, color = group)) +
+  geom_line(size = 1.2) +
+  geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = group), alpha = 0.2, color = NA) +
+  labs(
+    x = "Engagement Score",
+    y = "Predicted Final Exam Score",
+    color = "Quantitative\nAssessment Quartile",
+    fill = "Quantitative\nAssessment Quartile"
+  ) +
+  theme_minimal() + ggtitle("Students in the 4th Quantitative Assessment Quartile\nBenefitted the Most from Engaging with Academic Resources") + theme(text = element_text(size = 12)) + scale_fill_brewer(palette = "Spectral") + scale_color_brewer(palette = "Spectral")
+```
+idk why the colors are messed up but the graph itself is overall uninteresting. so basically even if the ICC was low, using multilevel modeling still has some merit for our 2024 data

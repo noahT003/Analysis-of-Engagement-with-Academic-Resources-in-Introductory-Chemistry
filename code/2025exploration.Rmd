@@ -1,0 +1,791 @@
+---
+title: "2025exploring"
+author: "Noah Thomas"
+date: "2026-10-23"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+ 
+load in required libraries
+```{r}
+library(dplyr)
+library(tidyverse)
+library(ggplot2)
+library(lme4)
+library(readxl)
+library(lmerTest)
+library(ggeffects)
+library(performance)
+```
+
+The purpose of this file is to model the 2025 data. We also outline code to make a big merged file for all the data in 2023-2025, but this big merged file remains unneeded. Despite this, we still keep this code below in case there is interest for a large merged file in the future
+
+```{r}
+data2025 = read.csv("2025ogdata.csv", header = TRUE)
+mergedf = read_excel("2023merged2024.xlsx")
+```
+
+We can immediately see the 2025 data has less content. We now spend some time making some variables reflective of the previous years and cleaning data so analysis can be performed with ease
+
+```{r}
+data2025$DFW.counter = as.factor(ifelse(data2025$Final.Letter.Grade.... <= 1, 1, 0))
+
+data2025$Semester.Year = 2025
+
+data2025$Exam.1..Raw. = as.numeric(data2025$Exam.1..Raw.)
+data2025$Exam.2..Raw. = as.numeric(data2025$Exam.2..Raw.)
+data2025$Final.Exam.Score..Raw. = as.numeric(data2025$Final.Exam.Score..Raw.)
+data2025$TLC.Engagement.Total = as.numeric(data2025$TLC.Engagement.Total)
+data2025$Workshops_Total..10max. = as.numeric(data2025$Workshops_Total..10max.)
+data2025$Workshops_Exam.1..3max. = as.factor(data2025$Workshops_Exam.1..3max.)
+data2025$Workshops_Exam.2..2max. = as.factor(data2025$Workshops_Exam.2..2max.)
+data2025$Workshops_Exam.3..3max. = as.factor(data2025$Workshops_Exam.3..3max.)
+data2025$Workshops_Exam.4..2max. = as.factor(data2025$Workshops_Exam.4..2max.)
+data2025$Study.Group = as.factor(data2025$Study.Group)
+data2025$Tutoring = as.factor(data2025$Tutoring)
+data2025$Coaching = as.factor(data2025$Coaching)
+
+data2025$Exam.1..Raw. = ifelse(data2025$Exam.1..Raw. == 0, NA, data2025$Exam.1..Raw.)
+data2025$Exam.2..Raw. = ifelse(data2025$Exam.2..Raw. == 0, NA, data2025$Exam.2..Raw.)
+data2025$Final.Exam.Score..Raw. = ifelse(data2025$Final.Exam.Score..Raw. == 0, NA, data2025$Final.Exam.Score..Raw.)
+
+data2025$Instructor = as.factor(data2025$Instructor)
+```
+
+Below we create the quantitative assessment quantiles
+```{r}
+quantile(data2025$QuantAssessment..max12., na.rm = TRUE)
+```
+
+```{r}
+data2025$quantquartile = ifelse(data2025$QuantAssessment..max12. >= 9.75, "1st", ifelse(data2025$QuantAssessment..max12. >= 8.5, "2nd", ifelse(data2025$QuantAssessment..max12. >= 6.5, "3rd", "4th")))
+
+table(data2025$quantquartile)
+```
+
+now we rename variables and attempt to keep them as close as possible to how they were previously named
+NOTE: this renaming code was made for the sake of merging but we do not need a merged file. we do not run this renaming code in our file and work with the names given in the 2025 file.
+```{r}
+data2025 <- data2025 %>% rename(
+  Quantitative.Score = QuantAssessment..max12.,
+  Instructor.code = Instructor,
+  Engagement.TLC.tutoring = Tutoring,
+  Engagement.TLC.studygroups = Study.Group,
+  Engagement.TLC.coaching = Coaching,
+  Exam1.Score_raw = Exam.1..Raw.,
+  Exam2.Score_raw = Exam.2..Raw.,
+  ExamFinal.Score_raw = Final.Exam.Score..Raw.,
+  Grade.FINAL = Final.Letter.Grade....,
+  Grade.Final.Binned = Binned.Final.Letter.Grade,
+  Grade.Final.. = Final.Letter.Grade....
+)
+
+```
+same note as above
+```{r}
+data2025 = data2025 %>% rename(
+  X1..1.0.pts. = Quant.Q1..1.0.pts.,
+  X2..1.0.pts. = Quant.Q2..1.0.pts.,
+  X3..1.0.pts. = Quant.Q3..1.0.pts.,
+  X4..1.0.pts. = Quant.Q4..1.0.pts.,
+  X5..1.0.pts. = Quant.Q5..1.0.pts.,
+  X6..1.0.pts. = Quant.Q6..1.0.pts.,
+  X7..1.0.pts. = Quant.Q7..1.0.pts.,
+  X8..1.0.pts. = Quant.Q8..1.0.pts.,
+  X9..1.0.pts. = Quant.Q9..1.0.pts.,
+  X10..1.0.pts. = Quant.Q10..1.0.pts.,
+  X11..1.0.pts. = Quant.Q11..1.0.pts.,
+  X12..1.0.pts. = Quant.Q12..1.0.pts.
+)
+```
+
+As all variables are renamed, we are prepared to merge. We alter some aspects of each file to make sure the merge works as it should
+```{r}
+mergedf$Engagement.TLC.studygroups = as.factor(mergedf$Engagement.TLC.studygroups)
+mergedf$Engagement.TLC.tutoring = as.factor(mergedf$Engagement.TLC.tutoring)
+```
+
+we merge below
+```{r}
+allmerge = bind_rows(mergedf, data2025)
+```
+
+learned at a later date that this merged file is not needed. however we keep the merge code if this changes. due to this, i work with the original 2025 data names
+
+
+engagement was calculated differently in this file, so we do not have a traditional "engagement score" variable. we create an engagement total column with tlc engagement and workshop attendance all summed up. This will be used in some exploratory analysis
+```{r}
+data2025$TLC.Engagement.Total = as.numeric(data2025$TLC.Engagement.Total)
+data2025$Workshops_Total..10max. = as.numeric(data2025$Workshops_Total..10max.)
+
+data2025$engagementtotal = as.numeric(data2025$TLC.Engagement.Total + data2025$Workshops_Total..10max.)
+```
+
+We now create the same models we have created for 2023-2024 with the 2025 data. So now we explore final exam score. we create some exploratory visualizations first
+
+```{r}
+ggplot(data2025, aes(x = quantquartile, y = Final.Exam.Score..Raw.)) + geom_boxplot()
+```
+interesting observation: the 3rd and 4th quartiles had a similar median but the 4th quartile had a much larger spread. quantitative assessment doesnt look as immediately useful as it does in previous data
+
+```{r}
+ggplot(data2025, aes(x = Instructor, y = Final.Exam.Score..Raw.)) + geom_boxplot()
+```
+instructors seem to very a little bit. prof C is much lower which may be good for our model
+
+```{r}
+ggplot(data2025, aes(x = as.factor(engagementtotal), y = Final.Exam.Score..Raw.)) + geom_boxplot()
+```
+some variety in engagement. we will not exactly be using engagementtotal but its good to know
+
+now we go on to modeling. our model structure will remain mostly the same but we will now include the tlc engagement total and workshop attendance total
+
+```{r}
+modA2025 = lmer(Final.Exam.Score..Raw. ~ QuantAssessment..max12. + TLC.Engagement.Total + Workshops_Total..10max. + (1 | Instructor), data = data2025)
+summary(modA2025)
+```
+```{r}
+icc(modA2025)
+r2(modA2025)
+```
+icc looks decent. R^2 isnt surprising. the lack of significance in engagement isnt promising but the interaction terms would yield more interesting results
+
+```{r}
+modB2025 = lmer(Final.Exam.Score..Raw. ~ QuantAssessment..max12. + TLC.Engagement.Total + Workshops_Total..10max. + QuantAssessment..max12.:TLC.Engagement.Total + QuantAssessment..max12.:Workshops_Total..10max. + (1 | Instructor), data = data2025)
+summary(modB2025)
+```
+```{r}
+icc(modB2025)
+r2(modB2025)
+```
+similar icc and r^2. No interaction term is significant, which isn't great
+
+```{r}
+modC2025 = lmer(Final.Exam.Score..Raw. ~ QuantAssessment..max12. + Study.Group + Coaching + Tutoring + Workshops_Exam.1..3max. + Workshops_Exam.4..2max. + (1 | Instructor), data = data2025)
+summary(modC2025)
+```
+```{r}
+icc(modC2025)
+r2(modC2025)
+```
+we see we get the error "fixed-effect model matrix is rank deficient so dropping 2 columns / coefficients". i believe this is due to little combinations existing for those that used a lot of coaching / tutoring. we keep them in the model regardless. We also only model the first and last workshop, for I think graphing the 2nd and 3rd would be redundant for a final exam and if they were important they would show up in the workshop total.
+
+```{r}
+modD2025 = lmer(Final.Exam.Score..Raw. ~ QuantAssessment..max12. + Study.Group + Coaching + Tutoring + Workshops_Exam.1..3max. + Workshops_Exam.4..2max. + QuantAssessment..max12.:Study.Group + QuantAssessment..max12.:Coaching + QuantAssessment..max12.:Tutoring + QuantAssessment..max12.:Workshops_Exam.1..3max. + QuantAssessment..max12.:Workshops_Exam.4..2max. + (1 | Instructor), data = data2025)
+summary(modD2025)
+```
+```{r}
+icc(modD2025)
+r2(modD2025)
+```
+same rank deficient problem as before. I don't believe any info in the above model is useful, but we see those that didn't receive coaching received a significant 60 point increase in final exam score? i dont think this could be something that is useful to us
+
+now we move on to looking at the quartiles
+```{r}
+modE2025 = lmer(Final.Exam.Score..Raw. ~ quantquartile + TLC.Engagement.Total + Workshops_Total..10max. + (1 | Instructor), data = data2025)
+summary(modE2025)
+```
+```{r}
+icc(modE2025)
+r2(modE2025)
+```
+the significance of workshops and tlc engagement are much better here compared to modA. we may even be able to argue that the value for workshops is good enough. now we look at the interaction terms
+
+```{r}
+modF2025 = lmer(Final.Exam.Score..Raw. ~ quantquartile  + Workshops_Total..10max. + TLC.Engagement.Total + quantquartile:Workshops_Total..10max. + quantquartile:TLC.Engagement.Total + (1 | Instructor), data = data2025)
+summary(modF2025)
+```
+```{r}
+icc(modF2025)
+r2(modF2025)
+```
+lack of significance is disappointing. however we still create the next 2 models to see if we find anything interesting
+
+```{r}
+modG2025 = lmer(Final.Exam.Score..Raw. ~ quantquartile + Study.Group + Coaching + Tutoring + Workshops_Exam.1..3max. + Workshops_Exam.4..2max. + (1 | Instructor), data = data2025)
+summary(modG2025)
+```
+```{r}
+icc(modG2025)
+r2(modG2025)
+```
+
+same problems as modC. coaching0 is still significant for some reason
+
+```{r}
+modH2025 = lmer(Final.Exam.Score..Raw. ~ quantquartile + Study.Group + Coaching + Tutoring + Workshops_Exam.1..3max. + Workshops_Exam.4..2max. + quantquartile:Study.Group + quantquartile:Coaching + quantquartile:Tutoring + quantquartile:Workshops_Exam.1..3max. + quantquartile:Workshops_Exam.4..2max. + (1 | Instructor), data = data2025)
+summary(modH2025)
+```
+```{r}
+icc(modH2025)
+r2(modH2025)
+```
+there is nothing significant in the model that could be of use to us. Coaching0 is still significant but i doubt that is useful.
+
+Overall we cannot extract anything useful due to lack of significance for mostly all models which is disappointing but we can maybe guess that the more workshops you attend the higher your final exam score is?
+
+
+we now investigate DFW rate. as the previous set of models did not hit any significant pvalues, i have doubts that these models will have good pvalues as well
+
+first we do some exploratory analysis
+```{r}
+plot_data <- data2025 %>%
+  group_by(Instructor) %>%
+  summarise(
+    proportion = sum(DFW.counter == "1") / n()
+  )
+
+ggplot(plot_data, aes(y = Instructor, x = proportion)) +
+  geom_col(fill = "white", color = "black") + theme_minimal() + ggtitle("Proportion of DFW Students for Each Professor") + scale_y_discrete(labels = c("Professor_A" = "Professor A", "Professor_B" = "Professor B", "Professor_C" = "Professor C", "Professor_D" = "Professor D", "Professor_E" = "Professor E")) + ggtitle("Proportion of DFW Students for Each Professor (2025)") + ylab("Instructor") + xlab("Proportion of DFW Students") + scale_x_continuous(limits = c(0, 0.4), breaks = c(0.1,0.2,0.3,0.4)) + theme(text = element_text(size = 12)) 
+```
+there look to be very few DFW students and profs look to have similar rates. this may not be good for the model
+
+```{r}
+ggplot(data2025, aes(x = data2025$DFW.counter, y = QuantAssessment..max12.)) + geom_boxplot()
+```
+quant assessment looks to be good as usual
+
+```{r}
+ggplot(data2025, aes(x = data2025$DFW.counter, y = engagementtotal)) + geom_boxplot()
+```
+
+interesting in that those that were DFW had a lower median total engagement. maybe this can be useful for the model.
+
+
+now we make our models
+
+```{r}
+logmodA2025 = glmer(DFW.counter ~  QuantAssessment..max12. + TLC.Engagement.Total + Workshops_Total..10max. + (1 | Instructor), data = data2025, family = binomial)
+summary(logmodA2025)
+```
+```{r}
+icc(logmodA2025)
+```
+```{r}
+isSingular(logmodA2025)
+```
+
+
+lower significance than I thought. however workshops being lowish is a good sign. however we see that the model is singular; thus the multilevel structure is not necessary / having instructor as a random effect does not improve the model. We recreate this model under standard logistic regression to compare
+
+```{r}
+logmodA2025X = glm(
+  DFW.counter ~ QuantAssessment..max12. + TLC.Engagement.Total + 
+    Workshops_Total..10max.,
+  data = data2025,
+  family = binomial
+)
+summary(logmodA2025X)
+```
+this model performs the exact same as the mixed effect model. going forward, we still stay in the multilevel paradigm since it yields a similar if not better results, but we note that this may not be necessary for these models
+
+```{r}
+logmodB2025 = glmer(DFW.counter ~  QuantAssessment..max12. + TLC.Engagement.Total + Workshops_Total..10max. + QuantAssessment..max12.:TLC.Engagement.Total + QuantAssessment..max12.:Workshops_Total..10max.  + (1 | Instructor), data = data2025, family = binomial)
+summary(logmodB2025)
+```
+```{r}
+icc(logmodB2025)
+```
+ICC is extremely low but not 0. so the effect is extremely minimal. overall model doesnt show much. out of curiousity we look at the standard logistic regression model
+
+```{r}
+logmodB2025X = glm(
+  DFW.counter ~ QuantAssessment..max12. + TLC.Engagement.Total + 
+    Workshops_Total..10max. + QuantAssessment..max12.:TLC.Engagement.Total + QuantAssessment..max12.:Workshops_Total..10max.,
+  data = data2025,
+  family = binomial
+)
+summary(logmodB2025X)
+```
+values are extremely similar. like said above i will just go forward with the multilevel modeling structure
+
+
+```{r}
+logmodC2025 = glmer(DFW.counter ~ QuantAssessment..max12. + Study.Group + Coaching + Tutoring + Workshops_Exam.1..3max. + Workshops_Exam.4..2max. + (1 | Instructor), data = data2025, family = binomial)
+summary(logmodC2025)
+```
+
+```{r}
+icc(logmodC2025)
+```
+
+icc got a significant increase? we can see attendance in the 4th workshop is significant. lets see if this holds with the interaction terms
+
+```{r}
+logmodD2025 = glmer(DFW.counter ~ QuantAssessment..max12. + Study.Group + Coaching + Tutoring + Workshops_Exam.1..3max. + Workshops_Exam.4..2max. + QuantAssessment..max12.:Study.Group + QuantAssessment..max12.:Coaching + QuantAssessment..max12.:Tutoring + QuantAssessment..max12.:Workshops_Exam.1..3max. + QuantAssessment..max12.:Workshops_Exam.4..2max. + (1 | Instructor), data = data2025, family = binomial)
+summary(logmodD2025)
+```
+icc is back to 0? not sure what is happening with the multilevel structure. however we get an interesting finding that the 4th workshop is significant. i think this can yield interesting results when looking at the quartiles. however the quantitative score itself isnt even significant, which pretty much invalidates interpreting stuff from this model
+
+
+now we look at the quant quartiles
+```{r}
+logmodE2025 = glmer(DFW.counter ~  quantquartile + TLC.Engagement.Total + Workshops_Total..10max. + (1 | Instructor), data = data2025, family = binomial)
+summary(logmodE2025)
+```
+
+```{r}
+icc(logmodE2025)
+```
+quartiles do not seem to be as significant. below we look at interaction terms
+
+```{r}
+logmodF2025 = glmer(DFW.counter ~  quantquartile + TLC.Engagement.Total + Workshops_Total..10max. + quantquartile:TLC.Engagement.Total + quantquartile:Workshops_Total..10max.  + (1 | Instructor), data = data2025, family = binomial)
+summary(logmodF2025)
+```
+```{r}
+icc(logmodF2025)
+```
+not a great sign... icc is basically 0 and there is basically nothing that is significant
+
+```{r}
+logmodG2025 = glmer(DFW.counter ~ quantquartile + Study.Group + Coaching + Tutoring + Workshops_Exam.1..3max. + Workshops_Exam.4..2max. + (1 | Instructor), data = data2025, family = binomial)
+summary(logmodG2025)
+```
+```{r}
+icc(logmodG2025)
+```
+pvalues are still very high. i think the quartiles are just not good for these models. however workshops are still significant which is interesting
+
+
+```{r}
+logmodX2025 = glmer(DFW.counter ~ quantquartile  + (1 | Instructor), data = data2025, family = binomial)
+summary(logmodX2025)
+```
+```{r}
+icc(logmodX2025)
+```
+
+
+```{r}
+logmodH2025 = glmer(DFW.counter ~ quantquartile + Workshops_Exam.1..3max. + Workshops_Exam.4..2max.  + quantquartile:Workshops_Exam.1..3max. + quantquartile:Workshops_Exam.4..2max. + (1 | Instructor), data = data2025, family = binomial)
+summary(logmodH2025)
+```
+```{r}
+icc(logmodG2025)
+```
+could not fit entire model since i received an error for the model being too complicated and having too large of an error, so i only modeled the workshop variables. however this model still sucks and everything is insignificant
+
+another poor model... visualizing results doesnt even matter since variables are simply too insignificant. we sadly can't make any conclusions due to the insignificance
+
+we now investigate a model for difference in exam 2 and exam 1 scores. as previous models have been fairly poor, i do not have high hopes for these models
+```{r}
+data2025$Exam.2..Raw.[data2025$Exam.2..Raw. == 0] = NA
+data2025$Exam.1..Raw.[data2025$Exam.1..Raw. == 0] = NA
+
+
+data2025$examdif = as.numeric(data2025$Exam.2..Raw.) - as.numeric(data2025$Exam.1..Raw.)
+```
+
+we do not use all workshops since only the first and second have occured at this point
+
+```{r}
+difmodB2025 = lmer(examdif ~ QuantAssessment..max12. + TLC.Engagement.Total + Workshops_Exam.1..3max. + Workshops_Exam.2..2max. + QuantAssessment..max12.:TLC.Engagement.Total + QuantAssessment..max12.:Workshops_Exam.1..3max. + QuantAssessment..max12.:Workshops_Exam.2..2max. + (1 | Instructor), data = data2025)
+summary(difmodB2025)
+```
+```{r}
+icc(difmodB2025)
+r2(difmodB2025)
+```
+
+model actually yields something interesting / significant. the first workshop seems to be significant, which is cool to see
+
+```{r}
+difmodF2025 = lmer(examdif ~ quantquartile  + Workshops_Exam.1..3max. + Workshops_Exam.3..3max. + TLC.Engagement.Total + quantquartile:Workshops_Exam.1..3max. + quantquartile:Workshops_Exam.2..2max.  + quantquartile:TLC.Engagement.Total + (1 | Instructor), data = data2025)
+summary(difmodF2025)
+```
+```{r}
+icc(difmodF2025)
+r2(difmodF2025)
+```
+multiple significant predictors that are interesting to see. however the intercept and most of the quantiles are not significant. we graph some of these below but take results with some skepticism
+
+```{r}
+difpred <- ggpredict(difmodF2025, terms = c("Workshops_Exam.1..3max.", "quantquartile"))
+head(difpred)
+```
+
+```{r}
+ggplot(difpred, aes(x = x, y = predicted, color = group)) +
+  geom_point(size = 3) +
+  geom_line(aes(group = group), linewidth = 1) +
+  labs(
+    x = "Amount of Times Attended First Workshop",
+    y = "Predicted Difference in\nExam 1 and Exam 2 Scores",
+    color = "Quantitative Assessment\nQuartile"
+  ) +
+  theme_minimal() + ggtitle("First Workshop Attendence's Effect on\nDifference in Exam 1 and Exam 2 Score") + scale_color_brewer(palette = "Spectral")  + theme(text = element_text(size = 12))
+```
+interesting... this correlation does not seem to make sense. with this it may be worthy to note that the 2nd and 4th quartiles by themselves are not significant, which may be why this model looks funky, but the 4th quartile interaction term is significant. is there really that sharp of a drop off for the 4th quartile?
+
+
+```{r}
+difpred2 <- ggpredict(difmodF2025, terms = c("Workshops_Exam.2..2max.", "quantquartile"))
+head(difpred2)
+```
+
+```{r}
+ggplot(difpred2, aes(x = x, y = predicted, color = group)) +
+  geom_point(size = 3) +
+  geom_line(aes(group = group), linewidth = 1) +
+  labs(
+    x = "Amount of Times Attended Second Workshop",
+    y = "Predicted Difference in\nExam 1 and Exam 2 Scores",
+    color = "Quantitative Assessment\nQuartile"
+  ) +
+  theme_minimal() + ggtitle("Second Workshop Attendence's Effect on\nDifference in Exam 1 and Exam 2 Score") + scale_color_brewer(palette = "Spectral")  + theme(text = element_text(size = 12))
+```
+basically the opposite relationship... im unsure why this is. need to investigate but this is interesting
+
+```{r}
+difpred3 <- ggpredict(difmodB2025, terms = c("Workshops_Exam.1..3max.", "QuantAssessment..max12.[10.5,8.5,6.5,3.5]"))
+head(difpred3)
+```
+
+```{r}
+ggplot(difpred3, aes(x = x, y = predicted, color = group)) +
+  geom_point(size = 3) +
+  geom_line(aes(group = group), linewidth = 1) +
+  labs(
+    x = "Amount of Times Attended First Workshop",
+    y = "Predicted Difference in\nExam 1 and Exam 2 Scores",
+    color = "Quantitative Assessment\n Scores of a Student"
+  ) +
+  theme_minimal() + ggtitle("First Workshop Attendence's Effect on\nDifference in Exam 1 and Exam 2 Score") + scale_color_brewer(palette = "Spectral", direction = -1)  + theme(text = element_text(size = 12))
+```
+strange results. first workshop attendance harms exam 2 grade? maybe this is due to if one attended a large amount of workshops for exam 1 compared to none for exam 2 then they would clearly do better on exam 1 than exam 2
+
+```{r}
+logpred = ggpredict(logmodD2025, terms = c("Workshops_Exam.4..2max.", "QuantAssessment..max12.[10.5,8.5,6.5,3.5]"))
+head(logpred)
+```
+
+```{r}
+ggplot(logpred, aes(x = x, y = predicted, color = group)) +
+  geom_point(size = 3) +
+  geom_line(aes(group = group), linewidth = 1) +
+  labs(
+    x = "Amount of Times Attended Fourth Workshop",
+    y = "Predicted Probability of Being DFW",
+    color = "Quantitative\nAssessment Quartile"
+  ) +
+  theme_minimal() + ggtitle("The Last Workshop's Affect on Whether A Student is DFW") + scale_color_brewer(palette = "Spectral")  + theme(text = element_text(size = 12))
+```
+
+
+```{r}
+mean(as.numeric(data2025$DFW.counter))
+```
+```{r}
+table(data2025$DFW.counter, useNA = "ifany")
+mean(data2025$DFW.counter == 1, na.rm = TRUE)
+```
+
+0.085 of the students are DFW
+
+
+```{r}
+count(data2025, quantquartile, Workshops_Total..10max. == 0) %>%
+  group_by(quantquartile) %>%
+  mutate(prop = n/sum(n))
+```
+```{r}
+length(data2025[data2025$Workshops_Total..10max. == 0, ]) / length(data2025$Workshops_Total..10max.)
+```
+
+```{r}
+gradeworkshops = data2025 %>%
+  #filter(Final.Letter.Grade..Letter. != "W") %>%
+  group_by(quantquartile, Final.Letter.Grade..Letter.) %>%
+  summarize(mean_work = mean(Workshops_Total..10max.)/10,
+            mean_work1 = mean((as.numeric(Workshops_Exam.1..3max.) - 1), na.rm = TRUE)/3,
+            mean_work2 = mean((as.numeric(Workshops_Exam.2..2max.) - 1), na.rm = TRUE)/2,
+            mean_work3 = mean(as.numeric(Workshops_Exam.3..3max.) - 1, na.rm = TRUE)/3,
+            mean_work4 = mean(as.numeric(Workshops_Exam.4..2max.) - 1, na.rm = TRUE)/2,
+            n = n())
+gradeworkshops
+```
+```{r}
+as.numeric(data2025$Workshops_Exam.3..3max.) - 1
+```
+
+We make zscore versions of our final exam score models wtih additional edits to the model itself. we also make additional models to assess significance
+
+```{r}
+data2025$finalexamzscores = as.numeric(scale(data2025$Final.Exam.Score..Raw.))
+```
+
+For these models we also make the workshop variables numeric. we believe this can help with the model. as they are currently factors, we must substract the numeric values by 1 since the level 0 is seen as 1 numerically and influences the values of the other levels
+
+```{r}
+data2025$Workshops_Exam.1..3max. = as.numeric(data2025$Workshops_Exam.1..3max.) - 1
+data2025$Workshops_Exam.2..2max. = as.numeric(data2025$Workshops_Exam.2..2max.) - 1
+data2025$Workshops_Exam.3..3max. = as.numeric(data2025$Workshops_Exam.3..3max.) - 1
+data2025$Workshops_Exam.4..2max. = as.numeric(data2025$Workshops_Exam.4..2max.) - 1
+```
+
+with our changes in place we now model
+
+```{r}
+zmodA2025 = lmer(finalexamzscores ~ QuantAssessment..max12. + TLC.Engagement.Total + Workshops_Total..10max. + (1 | Instructor), data = data2025)
+summary(zmodA2025)
+icc(zmodA2025)
+r2(zmodA2025)
+```
+model is similar to our original model without zscores so far. i assume this follows for the next model
+
+```{r}
+zmodB2025 = lmer(finalexamzscores ~ QuantAssessment..max12. + QuantAssessment..max12.*TLC.Engagement.Total + Workshops_Total..10max.  + QuantAssessment..max12.:Workshops_Total..10max. +  (1 | Instructor), data = data2025)
+summary(zmodB2025)
+icc(zmodB2025)
+r2(zmodB2025)
+```
+same as modB2025. removing tlc engagement does not improve model. differences should be present below 
+
+```{r}
+zmodC2025 = lmer(finalexamzscores ~ QuantAssessment..max12. + Study.Group + Coaching + Tutoring + Workshops_Exam.1..3max. + Workshops_Exam.2..2max. + Workshops_Exam.3..3max. + Workshops_Exam.4..2max. + (1 | Instructor), data = data2025)
+summary(zmodC2025)
+```
+we can see workshops yield interesting results. i make a separate model below similar to the above, just without the different tlc engagement bins
+
+
+```{r}
+zmodC2025X = lmer(finalexamzscores ~ QuantAssessment..max12. +  Workshops_Exam.1..3max. + Workshops_Exam.2..2max. + Workshops_Exam.3..3max. + Workshops_Exam.4..2max. + (1 | Instructor), data = data2025)
+summary(zmodC2025X)
+```
+significance of workshops did not change much. we make our next model, still not included the tlc engagement bins
+
+```{r}
+zmodD2025 = lmer(finalexamzscores ~ QuantAssessment..max12. +  Workshops_Exam.1..3max.*QuantAssessment..max12. + Workshops_Exam.2..2max.*QuantAssessment..max12. + Workshops_Exam.3..3max.*QuantAssessment..max12. + Workshops_Exam.4..2max.*QuantAssessment..max12. + (1 | Instructor), data = data2025)
+summary(zmodD2025)
+```
+while still insignificant, we observe that workshops, for the most part, helped improved ones grade
+
+We do similar models but with quantiles to get a more precise picture
+
+
+```{r}
+zmodE2025 = lmer(finalexamzscores ~ quantquartile + TLC.Engagement.Total + Workshops_Total..10max. + (1 | Instructor), data = data2025)
+summary(zmodE2025)
+icc(zmodE2025)
+r2(zmodE2025)
+```
+still a similar model compared to the nonzscore model. we expect the same for the next model
+
+```{r}
+zmodF2025 = lmer(finalexamzscores ~ quantquartile + Workshops_Total..10max.  + quantquartile:Workshops_Total..10max. +  (1 | Instructor), data = data2025)
+summary(zmodF2025)
+icc(zmodF2025)
+r2(zmodF2025)
+```
+we graph this without tlc engagement to compare solely workshops. while they are insignificant, we still get the general pattern that workshops help final exam grade, which is good
+
+
+```{r}
+zmodG2025 = lmer(finalexamzscores ~ quantquartile + Study.Group + Coaching + Tutoring + Workshops_Exam.1..3max. + Workshops_Exam.2..2max. + Workshops_Exam.3..3max. + Workshops_Exam.4..2max. + (1 | Instructor), data = data2025)
+summary(zmodG2025)
+```
+
+we see workshops are approaching significance and the tlc bins are not very useful. we model the workshops only below
+
+```{r}
+zmodG2025X = lmer(finalexamzscores ~ quantquartile + Workshops_Exam.1..3max. + Workshops_Exam.2..2max. + Workshops_Exam.3..3max. + Workshops_Exam.4..2max. + (1 | Instructor), data = data2025)
+summary(zmodG2025X)
+```
+we see lots of significance with this model, especially workshops before exam 1. but this coefficient is negative? I would need to investigate this. We will use this model for our interaction term model below
+
+```{r}
+zmodH2025 = lmer(finalexamzscores ~ quantquartile + quantquartile*Workshops_Exam.1..3max. + quantquartile*Workshops_Exam.2..2max. + quantquartile*Workshops_Exam.3..3max. + quantquartile*Workshops_Exam.4..2max. + (1 | Instructor), data = data2025)
+summary(zmodH2025)
+```
+
+nothing is really significant so we cant extract much from this model. however most of the coefficients are as they should be, other than the ones for the workshops before exam 1, which all have negative coefficients, meaning attendance in them hurt their final exam grade, which doesnt really make sense
+
+we graph some of our relationships below, despite their insignificance.
+
+```{r}
+zpredF <- ggpredict(zmodF2025, terms = c("Workshops_Total..10max. ", "quantquartile"))
+head(zpredF)
+```
+
+```{r}
+ggplot(zpredF, aes(x = x, y = predicted, color = group)) +
+  geom_line(size = 1.2) +
+  geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = group), alpha = 0.2, color = NA) +
+  labs(
+    x = "Amount of Workshops Attended",
+    y = "Predicted Final Exam Score Z-score",
+    color = "Quantitative\nAssessment Quartile",
+    fill = "Quantitative\nAssessment Quartile"
+  ) +
+  theme_minimal() + ggtitle("Predicted Final Exam Score Z-Scores For Each Workshop\nAttended By Quantitative Assessment Quartile - 2025") + theme(text = element_text(size = 12)) + scale_fill_brewer(palette = "Spectral") + scale_color_brewer(palette = "Spectral") + scale_y_continuous(breaks = c(-1.5,-1,-0.5,0,0.5,1,1.5)) + scale_x_continuous(breaks = c(0,2, 4, 6, 8, 10))
+```
+
+
+```{r}
+zpredGX <- ggpredict(zmodG2025X, terms = c("Workshops_Exam.1..3max.", "quantquartile"))
+head(zpredGX)
+```
+
+```{r}
+ggplot(zpredGX, aes(x = x, y = predicted, color = group)) +
+  geom_line(size = 1.2) +
+  geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = group), alpha = 0.2, color = NA) +
+  labs(
+    x = "Amount of Workshops Attended",
+    y = "Predicted Final Exam Score Z-score",
+    color = "Quantitative\nAssessment Quartile",
+    fill = "Quantitative\nAssessment Quartile"
+  ) +
+  theme_minimal() + ggtitle("Predicted Final Exam Score Z-Scores For Workshop Attendance\nBefore Exam 1 By Quantitative Assessment Quartile - 2025") + theme(text = element_text(size = 11)) + scale_fill_brewer(palette = "Spectral") + scale_color_brewer(palette = "Spectral") + scale_y_continuous(breaks = c(-1.5,-1,-0.5,0,0.5,1,1.5)) + scale_x_continuous(breaks = c(0,1,2,3))
+```
+```{r}
+zpredGX2 <- ggpredict(zmodG2025X, terms = c("Workshops_Exam.2..2max.", "quantquartile"))
+head(zpredGX2)
+```
+
+```{r}
+ggplot(zpredGX2, aes(x = x, y = predicted, color = group)) +
+  geom_line(size = 1.2) +
+  geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = group), alpha = 0.2, color = NA) +
+  labs(
+    x = "Amount of Workshops Attended",
+    y = "Predicted Final Exam Score Z-score",
+    color = "Quantitative\nAssessment Quartile",
+    fill = "Quantitative\nAssessment Quartile"
+  ) +
+  theme_minimal() + ggtitle("Predicted Final Exam Score Z-Scores For Workshop Attendance\nBefore Exam 2 By Quantitative Assessment Quartile - 2025") + theme(text = element_text(size = 11)) + scale_fill_brewer(palette = "Spectral") + scale_color_brewer(palette = "Spectral") + scale_y_continuous(breaks = c(-1.5,-1,-0.5,0,0.5,1,1.5)) + scale_x_continuous(breaks = c(0,1,2))
+```
+
+below is our DFW model but with the changes in workshop. i try to see if the models are any better
+
+```{r}
+logmodH2025X = glmer(DFW.counter ~ quantquartile + Workshops_Exam.1..3max. + Workshops_Exam.2..2max. + Workshops_Exam.3..3max.+ Workshops_Exam.4..2max.  + quantquartile:Workshops_Exam.1..3max. + quantquartile:Workshops_Exam.2..2max. + quantquartile:Workshops_Exam.3..3max. + quantquartile:Workshops_Exam.4..2max. + (1 | Instructor), data = data2025, family = binomial)
+summary(logmodH2025X)
+```
+this model still sucks so we move on
+
+```{r}
+logmodD2025X = glmer(DFW.counter ~ QuantAssessment..max12. + Workshops_Exam.1..3max. + Workshops_Exam.4..2max. + Workshops_Exam.3..3max. + Workshops_Exam.2..2max. + QuantAssessment..max12.:Workshops_Exam.1..3max. + QuantAssessment..max12.:Workshops_Exam.4..2max. + QuantAssessment..max12.:Workshops_Exam.3..3max. + QuantAssessment..max12.:Workshops_Exam.2..2max. + (1 | Instructor), data = data2025, family = binomial)
+summary(logmodD2025X)
+```
+model results hold with the quantitative quartile model, which makes sense. however this model does not have any significant parts in it. we model our results below regardless
+
+```{r}
+logpredE <- ggpredict(logmodE2025, terms = c("Workshops_Total..10max.", "quantquartile"))
+head(logpredE)
+```
+
+```{r}
+ggplot(logpredE, aes(x = x, y = predicted, color = group)) +
+  geom_line(size = 1.2) +
+  geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = group), alpha = 0.2, color = NA) +
+  labs(
+    x = "Amount of Workshops Attended",
+    y = "Predicted Likelihood of Being DFW",
+    color = "Quantitative\nAssessment Quartile",
+    fill = "Quantitative\nAssessment Quartile"
+  ) +
+  theme_minimal() + scale_fill_brewer(palette = "Spectral") + scale_color_brewer(palette = "Spectral") + theme(text = element_text(size = 12)) + ggtitle("High Workshop Attendance is Associated With a Drop in\nLikelihood of Being DFW - 2025") + scale_x_continuous(breaks = c(0,2,4,6,8,10))
+```
+
+```{r}
+logpredDX <- ggpredict(logmodD2025X, terms = c("Workshops_Exam.1..3max.", "QuantAssessment..max12.[10.5,8.5,6.5,3.5]"))
+head(logpredDX)
+```
+
+```{r}
+ggplot(logpredDX, aes(x = x, y = predicted, color = group)) +
+  geom_line(size = 1.2) +
+  geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = group), alpha = 0.2, color = NA) +
+  labs(
+    x = "Amount of Workshops Attended",
+    y = "Predicted Likelihood of Being DFW",
+    color = "Quantitative Assessment\nScore of a Student",
+    fill = "Quantitative Assessment\nScore of a Student"
+  ) +
+  theme_minimal() + scale_fill_brewer(palette = "Spectral", direction = -1) + scale_color_brewer(palette = "Spectral", direction = -1) + theme(text = element_text(size = 12)) + ggtitle("High Workshop Attendance Before Exam 1 is Associated\nWith an Increase in Likelihood of Being DFW - 2025") + scale_x_continuous(breaks = c(0,1,2,3))
+```
+
+```{r}
+logpredDX2 <- ggpredict(logmodD2025X, terms = c("Workshops_Exam.2..2max.", "QuantAssessment..max12.[10.5,8.5,6.5,3.5]"))
+head(logpredDX2)
+```
+
+```{r}
+ggplot(logpredDX2, aes(x = x, y = predicted, color = group)) +
+  geom_line(size = 1.2) +
+  geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = group), alpha = 0.2, color = NA) +
+  labs(
+    x = "Amount of Workshops Attended",
+    y = "Predicted Likelihood of Being DFW",
+    color = "Quantitative Assessment\nScore of a Student",
+    fill = "Quantitative Assessment\nScore of a Student"
+  ) +
+  theme_minimal() + scale_fill_brewer(palette = "Spectral", direction = -1) + scale_color_brewer(palette = "Spectral", direction = -1) + theme(text = element_text(size = 12)) + ggtitle("High Workshop Attendance Before Exam 2 is Associated\nWith a Decrease in Likelihood of Being DFW - 2025") + scale_x_continuous(breaks = c(0,1,2))
+```
+weird patterns with exam 1 and exam 2. will investigate more in explorations
+
+Now, we make 2 different kinds of models: first, I try to predict exam 1 scores with workshop attendance and i do the same with exam 2. quant quartiles will be in both models with instructor as a random effect. We model this below
+
+```{r}
+exam1mod2025 = lmer(Exam.1..Raw. ~ quantquartile + Workshops_Exam.1..3max. + quantquartile:Workshops_Exam.1..3max. + (1 | Instructor), data = data2025)
+summary(exam1mod2025)
+```
+```{r}
+r2(exam1mod2025)
+icc(exam1mod2025)
+```
+This model shows to do a decent job in prediction. workshop has a decent pvalue for the 4th quartile and by itself
+
+now we do the same for exam 2
+
+```{r}
+exam2mod2025 = lmer(Exam.2..Raw. ~ quantquartile + Workshops_Exam.2..2max. + quantquartile:Workshops_Exam.2..2max. + (1 | Instructor), data = data2025)
+summary(exam2mod2025)
+```
+```{r}
+icc(exam2mod2025)
+r2(exam2mod2025)
+```
+this model seems much less predictive but does have a decent R^2 value. pvalues do not look as good but still could be worse.
+
+Now we graph these relationships
+
+```{r}
+exam1pred <- ggpredict(exam1mod2025, terms = c("Workshops_Exam.1..3max.", "quantquartile"))
+head(exam1pred)
+```
+
+```{r}
+ggplot(exam1pred, aes(x = x, y = predicted, color = group)) +
+  geom_line(size = 1.2) +
+  geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = group), alpha = 0.2, color = NA) +
+  labs(
+    x = "Amount of Workshops Attended",
+    y = "Predicted Exam 1 Score",
+    color = "Quantitative\nAssessment Quartile",
+    fill = "Quantitative\nAssessment Quartile"
+  ) +
+  theme_minimal() + ggtitle("Predicted Exam 1 Score For Each Workshop\nAttended Before Exam 1 By Quantitative Assessment Quartile - 2025") + theme(text = element_text(size = 12)) + scale_fill_brewer(palette = "Spectral") + scale_color_brewer(palette = "Spectral") 
+```
+```{r}
+exam2pred <- ggpredict(exam2mod2025, terms = c("Workshops_Exam.2..2max.", "quantquartile"))
+head(exam2pred)
+```
+
+```{r}
+ggplot(exam2pred, aes(x = x, y = predicted, color = group)) +
+  geom_line(size = 1.2) +
+  geom_ribbon(aes(ymin = conf.low, ymax = conf.high, fill = group), alpha = 0.2, color = NA) +
+  labs(
+    x = "Amount of Workshops Attended",
+    y = "Predicted Exam 2 Score",
+    color = "Quantitative\nAssessment Quartile",
+    fill = "Quantitative\nAssessment Quartile"
+  ) +
+  theme_minimal() + ggtitle("Predicted Exam 2 Score For Each Workshop\nAttended Before Exam 2 By Quantitative Assessment Quartile - 2025") + theme(text = element_text(size = 12)) + scale_fill_brewer(palette = "Spectral") + scale_color_brewer(palette = "Spectral") + scale_x_continuous(breaks = c(0,1,2))
+```

@@ -1,0 +1,376 @@
+---
+title: "2025findings"
+author: "Noah Thomas"
+date: "2026-11-05"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+load in required libraries
+```{r}
+library(dplyr)
+library(tidyverse)
+library(ggplot2)
+library(ggalluvial)
+```
+
+The purpose of this file is to explore the 2025 data and find some interesting things. First, we load in the data
+
+```{r}
+data2025 = read.csv("2025ogdata.csv", header = TRUE)
+```
+
+We make edits / add features alike to how we did in the 2025exploration file
+
+```{r}
+data2025$DFW.counter = as.factor(ifelse(data2025$Final.Letter.Grade.... <= 1, 1, 0))
+
+data2025$Semester.Year = 2025
+
+data2025$Exam.1..Raw. = as.numeric(data2025$Exam.1..Raw.)
+data2025$Exam.2..Raw. = as.numeric(data2025$Exam.2..Raw.)
+data2025$Final.Exam.Score..Raw. = as.numeric(data2025$Final.Exam.Score..Raw.)
+data2025$TLC.Engagement.Total = as.numeric(data2025$TLC.Engagement.Total)
+data2025$Workshops_Total..10max. = as.numeric(data2025$Workshops_Total..10max.)
+data2025$Workshops_Exam.1..3max. = as.numeric(data2025$Workshops_Exam.1..3max.)
+data2025$Workshops_Exam.2..2max. = as.numeric(data2025$Workshops_Exam.2..2max.)
+data2025$Workshops_Exam.3..3max. = as.numeric(data2025$Workshops_Exam.3..3max.)
+data2025$Workshops_Exam.4..2max. = as.numeric(data2025$Workshops_Exam.4..2max.)
+data2025$Study.Group = as.factor(data2025$Study.Group)
+data2025$Tutoring = as.factor(data2025$Tutoring)
+data2025$Coaching = as.factor(data2025$Coaching)
+
+data2025$Exam.1..Raw. = ifelse(data2025$Exam.1..Raw. == 0, NA, data2025$Exam.1..Raw.)
+data2025$Exam.2..Raw. = ifelse(data2025$Exam.2..Raw. == 0, NA, data2025$Exam.2..Raw.)
+data2025$Final.Exam.Score..Raw. = ifelse(data2025$Final.Exam.Score..Raw. == 0, NA, data2025$Final.Exam.Score..Raw.)
+
+data2025$Instructor = as.factor(data2025$Instructor)
+
+data2025$engagementtotal = as.numeric(data2025$TLC.Engagement.Total + data2025$Workshops_Total..10max.)
+
+data2025 <- data2025 %>%
+  mutate(Instructor = recode(Instructor,
+                             "Professor_A" = "Professor A",
+                             "Professor_B" = "Professor B",
+                             "Professor_C" = "Professor C",
+                             "Professor_D" = "Professor D",
+                             "Professor_E" = "Professor E",))
+```
+
+Below we create the quantitative assessment quantiles
+```{r}
+quantile(data2025$QuantAssessment..max12., na.rm = TRUE)
+```
+
+```{r}
+data2025$quantquartile = ifelse(data2025$QuantAssessment..max12. >= 9.75, "1st", ifelse(data2025$QuantAssessment..max12. >= 8.5, "2nd", ifelse(data2025$QuantAssessment..max12. >= 6.5, "3rd", "4th")))
+
+table(data2025$quantquartile)
+```
+
+The data is now loaded in and variables are correctly set. now we explore; first, I want to investigate final exam score and how it compares between groups.
+
+```{r}
+ggplot(data2025, aes(x = Instructor, y = Final.Exam.Score..Raw.)) + geom_boxplot()
+```
+We see final exam score seem to differ by professor. we try to further break this down
+```{r}
+profgrouping = data2025 %>%
+  group_by(quantquartile, Instructor) %>%
+  summarise(n = n(),
+            meanfin = mean(Final.Exam.Score..Raw., na.rm = TRUE),
+            sdfin = sd(Final.Exam.Score..Raw., na.rm = TRUE))   
+profgrouping
+```
+```{r}
+ggplot(profgrouping, aes(x = quantquartile, y = meanfin, color = Instructor, fill = Instructor)) + geom_point(size = 3) + geom_line(aes(group = Instructor), linewidth = 1) + xlab("Quantitative Assessment Quartile") + ylab("Mean Final Exam Score") + ggtitle("Mean Final Exam Score For Each Quantitative\nAssessment Quartile by Instructor") + theme_minimal() + theme(text = element_text(size = 12)) 
+```
+
+the means follow for each quant quartile.  we additionally see the mean final exam score steadily decreasing, which is good for the predictive power for quant quartile. however the decrease between 3rd and 4th is not as large.
+
+now, we look at a similar table, instead looking at workshop and tlc engagement
+
+
+```{r}
+profgrouping2 = data2025 %>%
+  group_by(quantquartile, Instructor) %>%
+  summarise(n = n(),
+            meanwork = mean(Workshops_Total..10max., na.rm = TRUE),
+            sdwork = sd(Workshops_Total..10max., na.rm = TRUE),
+            meantlc = mean(TLC.Engagement.Total, na.rm = TRUE))   
+profgrouping2
+```
+```{r}
+ggplot(profgrouping2, aes(x = quantquartile, y = meanwork, color = Instructor, fill = Instructor)) + geom_point(size = 3) + geom_line(aes(group = Instructor), linewidth = 1) + xlab("Quantitative Assessment Quartile") + ylab("Mean Total Workshops Attended") + ggtitle("Mean Total Workshops Attended For Each Quantitative\nAssessment Quartile by Instructor") + theme_minimal() + theme(text = element_text(size = 12))
+```
+this visualization isnt as interesting. we see workshops are about the same for each quartile which is good. 
+
+```{r}
+profworks = data2025 %>%
+  group_by(Instructor) %>%
+  summarise(n = n(),
+            meanwork = mean(Workshops_Total..10max., na.rm = TRUE),
+            medianwork = median(Workshops_Total..10max., na.rm = TRUE),
+            meanfin = mean(Final.Letter.Grade...., na.rm = TRUE))   
+profworks
+```
+we see in this table and the above visualization that workshops between profs dont seem to be the same for each prof. we graph this below
+
+```{r}
+ggplot(profworks, aes(x = Instructor, y = meanwork, fill = Instructor)) + geom_col(color = "black") + xlab("Instructor ") + ylab("Mean Total Workshops Attended") + ggtitle("Professor B Outstrips Other Professors in\nMean Total Workshops Attended") + theme_minimal() + theme(text = element_text(size = 12), legend.position = "none")
+```
+now we make a similar graph but with boxplots
+
+```{r}
+ggplot(data2025, aes(x = Instructor, y = Workshops_Total..10max., fill = Instructor)) + geom_boxplot() + xlab("Instructor") + ylab("Total Workshops Attended") + ggtitle("Total Workshop Attendance by Professor") + theme_minimal() + theme(text = element_text(size = 12), legend.position = "none")
+```
+
+
+we have interesting info for each prof. now I want to look at the quartiles. maybe we can find something interesting for grades
+
+```{r}
+quantgrades = data2025 %>%
+  group_by(quantquartile) %>%
+  summarise(n = n(),
+            meanexam1 = mean(Exam.1..Raw., na.rm = TRUE),
+            meanwork1 = mean(Workshops_Exam.1..3max. / 3),
+            meanexam2 = mean(Exam.2..Raw., na.rm = TRUE),
+            meanwork2 = mean(Workshops_Exam.2..2max. / 2),
+            meanwork3 = mean(Workshops_Exam.3..3max./3),
+            meanfin = mean(Final.Exam.Score..Raw., na.rm = TRUE),
+            meanworkfin = mean(Workshops_Exam.4..2max. / 2)
+            )   
+quantgrades
+```
+we saw before that different quantiles had essentially the same proportion of workshop attendence across all workshops. now we graph this below
+
+```{r}
+quantgrades_long = quantgrades %>%
+  pivot_longer(
+    cols = c(meanwork1, meanwork2, meanwork3, meanworkfin),
+    names_to = "exam",
+    values_to = "meanproportion"
+  )
+
+ggplot(quantgrades_long, aes(x = exam, y = meanproportion,
+                             color = as.factor(quantquartile),
+                             group = quantquartile)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 3) +
+  labs(
+    x = "Workshop Groups",
+    y = "Mean Proportion of Workshop Attendance",
+    color = "Quantitative Assessment Quartile"
+  ) + ggtitle("Proportion of Workshop Attendance by Quantitative Quartile") + theme_minimal() + theme(text = element_text(size = 12), legend.position = "bottom") + scale_color_brewer(palette  = "Spectral") + scale_x_discrete(labels = c("meanwork1" = "Workshops 1", "meanwork2" = "Workshops 2", "meanwork3" = "Workshops 3", "meanworkfin" = "Workshops 4"))
+```
+
+Now I choose to see how we can measure workshop attendance. I want to find quantiles for workshop attendance. We measure this below
+```{r}
+quantile(data2025$Workshops_Total..10max.)
+```
+
+```{r}
+data2025$workshopquartile = ifelse(data2025$Workshops_Total..10max. >= 9, "1st", ifelse(data2025$Workshops_Total..10max. >= 6, "2nd", ifelse(data2025$Workshops_Total..10max. >= 1, "3rd", "4th")))
+
+table(data2025$workshopquartile)
+```
+
+Now i want to graph with both of these quantiles and see how they compare. first i make an alluvial plot between both quantiles
+
+```{r}
+alluvialdata = data2025 %>%
+  group_by(quantquartile, workshopquartile) %>%
+  summarise(n = n(), .groups = "drop")
+
+ggplot(alluvialdata,
+       aes(axis1 = quantquartile,
+           axis2 = workshopquartile,
+           y = n)) +
+  geom_alluvium(aes(fill = quantquartile), width = 1/12) +
+  geom_stratum(width = 1/8, fill = "gray", color = "black") +
+  geom_text(stat = "stratum", aes(label = after_stat(stratum))) +
+  scale_x_discrete(
+    limits = c("Quantitative Quartile", "Workshop Quartile"),
+    expand = c(.1, .1)
+  ) +
+  labs(
+    title = "Quantitative Quartile vs. Workshop Quartile",
+    y = "Number of Students",
+    fill = "Quantitative Quartile"
+  ) +
+  theme_minimal() + scale_fill_brewer(palette = "Spectral")
+```
+alluvial plot seems very spread. as we saw this earlier with quant quartile groups having similar workshop participation, this is expected 
+
+now we look at more meaningful differences for workshop quantiles
+
+```{r}
+workquant = data2025[data2025$Final.Letter.Grade.... >= 1, ] %>%
+  group_by(workshopquartile) %>%
+  summarise(n = n(),
+            meanfin = mean(Final.Exam.Score..Raw., na.rm = TRUE),
+            meangrade = mean(Final.Letter.Grade...., na.rm = TRUE))   
+workquant
+```
+Surprisingly, engagement did not lead to much of a difference in final grade. final exam score didnt change much either but this makes sense since quartiles count workshops for the ones before the final. I graph the former below
+
+
+```{r}
+ggplot(workquant, aes(x = workshopquartile, y = meangrade, fill = workshopquartile)) + geom_col(color = "black") + xlab("Workshop Quartile") + ylab("Mean Final Course Grade") + ggtitle("Students Across All Workshop Quartiles\nAchieved A Similar Mean Final Course Grade") + theme_minimal() + scale_fill_brewer(palette = "Dark2") + scale_y_continuous(breaks = c(1,2,3), labels = c("D", "C", "B")) + theme(text = element_text(size = 12), legend.position = "none")
+```
+we also make a boxplot of this below
+
+```{r}
+ggplot(data2025[data2025$Final.Letter.Grade.... >= 1, ], aes(x = workshopquartile, y = Final.Letter.Grade...., fill = workshopquartile)) + geom_boxplot() + xlab("Workshop Quartile") + ylab("Final Course Grade") + ggtitle("Final Course Grade by Workshop Quartile") + theme_minimal() + scale_fill_brewer(palette = "Dark2") + scale_y_continuous(breaks = c(1,2,3, 4), labels = c("D", "C", "B", "A")) + theme(text = element_text(size = 12), legend.position = "none")
+```
+
+
+now we further break this down with workshop quartiles and quant quartiles
+
+```{r}
+workquant2 = data2025[data2025$Final.Letter.Grade.... >= 1, ] %>%
+  group_by(workshopquartile, quantquartile) %>%
+  summarise(n = n(),
+            meanfin = mean(Final.Exam.Score..Raw., na.rm = TRUE))  
+workquant2
+```
+general patterns still show in this table, despite the workshop quantile: those of higher quant quartile got a better average final exam score. this slightly deviates in the 3rd and 4th workshop quartiles, but only slightly
+
+now we look at some data we looked at in our previous file and now officially visualize it
+
+```{r}
+work1count = count(data2025, quantquartile, Workshops_Total..10max. == 0) %>%
+  group_by(quantquartile) %>%
+  mutate(prop = n/sum(n))
+
+work1count
+```
+```{r}
+ggplot(work1count[work1count$`Workshops_Total..10max. == 0` == "FALSE", ], aes(x = quantquartile, y = prop, fill = quantquartile)) + geom_col(color = "black") + xlab("Quantitative Assessment Quartile") + ylab("Proportion of Students that Attended\nAt Least One Workshop") + ggtitle("Proportion of Students that Attended At Least One\nWorkshop Across the Quantitative Assessment Quartiles") + theme_minimal() + scale_fill_brewer(palette = "Spectral") + scale_y_continuous(limits = c(0, 1), breaks = c(0,0.2,0.4,0.6,0.8,1)) + theme(text = element_text(size = 12), legend.position = "none")
+```
+
+now we look at proportion of DFW students per engagement quartile
+
+```{r}
+dfwcount = count(data2025, workshopquartile, DFW.counter == 1) %>%
+  group_by(workshopquartile) %>%
+  mutate(prop = n/sum(n))
+dfwcount
+```
+im unsure why the 3rd quartile has so much more dfw students compared to the other quartiles. this may be due to the fact that many in this 4th quartile were already well off hence a low proportion of them went to workshops but thr 3rd quartile were a middle ground? we graph this regardless
+
+```{r}
+ggplot(dfwcount[dfwcount$`DFW.counter == 1` == "TRUE", ], aes(x = workshopquartile, y = prop, fill = workshopquartile)) + geom_col(color = "black") + xlab("Workshop Quartile") + ylab("Proportion of DFW Students") + ggtitle("Students in the 3rd Workshop Quartile Tended\nto Get a DFW More Than Other Workshop Quartiles") + theme_minimal() + scale_fill_brewer(palette = "Dark2") + scale_y_continuous(limits = c(0, 0.2), breaks = c(0,0.05,0.1,0.15,0.2)) + theme(text = element_text(size = 12), legend.position = "none")
+```
+Now, I want to see if class years have any impacts on dfw rate
+
+```{r}
+table(data2025$Student.Classification)
+table(data2025$DFW.counter)
+```
+
+first years far outstrip any other year. we will keep this in mind in our analysis
+
+```{r}
+classcount = count(data2025, Student.Classification, DFW.counter == 1) %>%
+  group_by(Student.Classification) %>%
+  mutate(prop = n/sum(n))
+classcount
+```
+We can easily see 13/15 students that got a DFW were first years. As first years make up most of the data, this makes sense
+
+
+```{r}
+classcount2 = count(data2025, quantquartile, Student.Classification, DFW.counter == 1) %>%
+  group_by(quantquartile, Student.Classification) %>%
+  mutate(prop = n/sum(n))
+classcount2
+```
+this table makes me interested in distribution of DFWs among only first years across the different quartiles. we observe this below
+
+```{r}
+firstcount = count(data2025[data2025$Student.Classification == "First-year", ], quantquartile, DFW.counter == 1) %>%
+  group_by(quantquartile) %>%
+  mutate(prop = n/sum(n))
+firstcount
+```
+we see that prop decreases as quartile decreases. this makes sense. We do this for workshop quartile below
+
+```{r}
+firstcount2 = count(data2025[data2025$Student.Classification == "First-year", ], workshopquartile, DFW.counter == 1) %>%
+  group_by(workshopquartile) %>%
+  mutate(prop = n/sum(n))
+firstcount2
+```
+this follows our general data pattern and makes sense
+
+now we look at profs and dfw
+
+```{r}
+profcount = count(data2025, Instructor, workshopquartile, DFW.counter == 1) %>%
+  group_by(Instructor, workshopquartile) %>%
+  mutate(prop = n/sum(n))
+profcount
+```
+
+now i want to see the difference in workshop attendence for those that were DFW or not DFW. we do this below
+
+```{r}
+DFWwork = data2025[data2025$Binned.Final.Letter.Grade != "W's", ] %>%
+  group_by(DFW.counter) %>%
+  summarise(n = n(),
+            meanwork1 = mean(Workshops_Exam.1..3max. / 3),
+            meanwork2 = mean(Workshops_Exam.2..2max. / 2),
+            meanwork3 = mean(Workshops_Exam.3..3max./3),
+            meanworkfin = mean(Workshops_Exam.4..2max. / 2)
+            )   
+DFWwork
+```
+
+while we know the W's obv could not go to later workshops since they were out of the class, attendence was still low for the D's and F's. it is interesting to see how the mean workshop 1 attendence was very similar.
+EDIT: we now subset for those not withdrawn. the pattern is still the same. however the sample size for the dfw students is still pretty low. We graph our table below
+
+```{r}
+DFWwork_long = DFWwork %>%
+  pivot_longer(
+    cols = c(meanwork1, meanwork2, meanwork3, meanworkfin),
+    names_to = "workshop",
+    values_to = "meanproportion"
+  )
+
+ggplot(DFWwork_long, aes(x = workshop, y = meanproportion,
+                             color = as.factor(DFW.counter),
+                             group = DFW.counter)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 3) +
+  labs(
+    x = "Workshop Groups",
+    y = "Proportion of Average Workshop Attendance",
+    color = "Did the Student\nGet a D or F?"
+  ) + ggtitle("Students With a Final Grade of D or F Show Lower\nWorkshop Attendence Than Students With Higher Grades") + theme_minimal() + scale_color_discrete(labels = c("No (6%)", "Yes (94%)")) + scale_x_discrete(labels = c("meanwork1" = "Workshops 1", "meanwork2" = "Workshops 2", "meanwork3" = "Workshops 3", "meanworkfin" = "Workshops 4")) + theme(text = element_text(size = 12)) + scale_y_continuous(limits = c(0.15, 0.6), breaks = c(0.15,0.30,0.45,0.6))
+```
+
+
+Now we take a look at the students who did not engage with any workshops or tlc resources
+```{r}
+noengage = data2025[(data2025$Workshops_Total..10max. == 0) & (data2025$TLC.Engagement.Total == 0), ]
+```
+
+```{r}
+table(noengage$quantquartile)
+```
+
+as suspected, 1/2 of these students were in the 1st quartile and were likely confident in their skills enough to not engage at all 
+```{r}
+table(noengage$Final.Letter.Grade..Letter.)
+```
+24/30 of the students got at least a B-, which is a pretty decent grade
+
+```{r}
+ggplot(noengage, aes(x = Final.Exam.Score..Raw.)) + geom_histogram()
+```
+data is mostly skewed left. with this, i think it is reasonable to say those that did well in this noengage group outnumbered those that did poorly. majoirty of the noengage group did fine without the help
+

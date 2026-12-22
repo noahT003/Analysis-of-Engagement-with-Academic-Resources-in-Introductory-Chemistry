@@ -1,0 +1,120 @@
+---
+title: "mergedextradatatests"
+author: "Noah Thomas"
+date: "2026-11-12"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+load in required libraries
+```{r}
+library(dplyr)
+library(tidyverse)
+library(ggplot2)
+library(readxl)
+```
+
+
+We plan to conduct some tests on the 2023-2024 data and make some simple graphs as requested. first, we load in the merged data
+
+```{r}
+mergedf = read_excel("2023merged2024.xlsx")
+data2025X = read.csv("2025ogdata.csv", header = TRUE)
+```
+
+We want to carry out a two sample t test for difference in means to determine if there is a significant difference in quantitative assessment scores for students in 2023 vs students in 2024
+
+$$H_0: \mu_{2023} - \mu_{2024} = 0$$\
+$$H_a: \mu_{2023} - \mu_{2024} \neq 0$$\
+
+where \
+$\mu_{2023}$: true mean quantitative assessment score for students in 2023\
+$\mu_{2024}$: true mean quantitative assessment score for students in 2024
+Preliminary statistics:
+```{r}
+mean(mergedf$Quantitative.Score[mergedf$Semester.Year == 2023])
+mean(mergedf$Quantitative.Score[mergedf$Semester.Year == 2024])
+sd(mergedf$Quantitative.Score[mergedf$Semester.Year == 2023])
+sd(mergedf$Quantitative.Score[mergedf$Semester.Year == 2024])
+```
+We compare means found in the data above. We also look at standard deviation, which looks to be slightly different between the 2 samples, so we do not assume equal variances
+
+Additionally, we note that sample sizes were sufficiently large (n, m > 30) and each student's performance is independent from the others. While student's were not randomly selected, our samples cover almost our entire population of interest (students in chem 205), so we proceed assuming all conditions are fulfilled
+
+We now conduct our hypothesis test. the t.test function takes care of all calculations we need. we intepret output below
+```{r}
+t.test(Quantitative.Score ~ Semester.Year, data = mergedf, var.equal = FALSE)
+```
+our p-value is less than 0.05, so we fail to reject the null hypothesis. We do not have significant evidence that the means in quantitative scores for students in 2023 and students in 2024 differ
+
+We now conduct a chi sq test for independence with the quant quartiles to see if their distributions differ
+
+we use the combined 2023 and 2024 quartiles for this
+```{r}
+mergedf$combinedquartile = ifelse(mergedf$Quantitative.Score >= 10.25, "1st", ifelse(mergedf$Quantitative.Score >= 8.75, "2nd", ifelse(mergedf$Quantitative.Score >= 6.75, "3rd", "4th")))
+```
+
+```{r}
+table(mergedf$combinedquartile, mergedf$Semester.Year)
+```
+
+now we conduct the actual test
+```{r}
+chisq.test(table(mergedf$combinedquartile, mergedf$Semester.Year))
+```
+As our p-value is less than 0.05, we reject the null hypothesis. We have significant evidence that the distribution of the combined quantitative assessment quartiles differs between students in 2023 and students in 2024
+
+we graph this difference in relationship below
+```{r}
+ggplot(mergedf, aes(x = as.factor(Semester.Year), fill = combinedquartile)) + geom_bar(position = "fill") + scale_fill_brewer(palette = "Spectral") + ylab("Proportion") + xlab("Class Year") + ggtitle("Distribution of Quantitative Quartile\nfor Students in 2023 and Students in 2024") + labs(fill = "Quantitative Assessment Quartile") + theme_minimal() + theme(legend.position = "bottom")
+```
+Now, we expand this question to 2025, testing if the distribution of quant quartile between the 3 years differed. As we are introducing new data, we need to calculate new quartiles and merge everything into a new dataframe. We do this first below
+```{r}
+chidf = mergedf[c("Semester.Year", "Quantitative.Score")]
+chidf2 = data2025X["QuantAssessment..max12."]
+chidf2$Semester.Year = 2025
+chidf2 <- chidf2 %>% 
+  rename("Quantitative.Score" = "QuantAssessment..max12.")
+totalchidf = rbind(chidf, chidf2)
+```
+
+with our new dataframe, we find the combined quartiles
+```{r}
+quantile(totalchidf$Quantitative.Score)
+```
+
+funnily enough the quartiles are the same. we make the variable here
+```{r}
+totalchidf$combinedquartile = ifelse(totalchidf$Quantitative.Score >= 10.25, "1st", ifelse(totalchidf$Quantitative.Score >= 8.75, "2nd", ifelse(totalchidf$Quantitative.Score >= 6.75, "3rd", "4th")))
+```
+
+Now we carry out our actual test. we will do a chi squared test for independence to see if the distributions in quantitative assessment quartile differ between years. first we look at the current distribution of the table
+
+```{r}
+table(totalchidf$combinedquartile, totalchidf$Semester.Year)
+```
+now we do the test
+```{r}
+chisq.test(table(totalchidf$combinedquartile, totalchidf$Semester.Year))
+```
+As our p-value is less than 0.05, we reject the null hypothesis. We have significant evidence that the distribution of the combined quantitative assessment quartile differs between students in 2023, students in 2024, and students in 2025
+
+we graph this relationship below
+```{r}
+ggplot(totalchidf, aes(x = as.factor(Semester.Year), fill = combinedquartile)) + geom_bar(position = "fill") + scale_fill_brewer(palette = "Spectral") + ylab("Proportion") + xlab("Class Year") + ggtitle("Distribution of Quantitative Quartile\nfor Students in 2023, Students in 2024, and Students in 2025") + labs(fill = "Quantitative Assessment Quartile") + theme_minimal() + theme(legend.position = "bottom")
+```
+
+now we address another question of what distribution engagement score has. we graph it below
+
+```{r}
+ggplot(mergedf[mergedf$Exam1.Score_raw != 0, ], aes(x = as.factor(Engagement.sum))) + geom_histogram(color = "black", fill = "white", stat="count") + xlab("Total Engagement Score") + ylab("Count") + ggtitle("The Distribution of Total Engagement Score\nLooks to Be Skewed Left in 2023-2024") + theme(text = element_text(size = 12)) + theme_minimal()
+```
+
+We find the total engagement score is skewed left and is seemingly centered around 3
+```{r}
+mean(mergedf$Engagement.sum)
+```
+
