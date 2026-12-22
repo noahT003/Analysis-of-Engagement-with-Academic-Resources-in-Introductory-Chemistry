@@ -36,6 +36,7 @@ code: contains Rstudio code on my analysis / modeling / data wrangling process. 
 
 
 ## Notes
-- This set project is set to culminate in the publication of an academic paper on the results we have found. As such, I refrain from sharing the data and results until the paper is published. 
+- This set project is set to culminate in the publication of an academic paper on the results we have found. As such, I refrain from sharing the data and results until the paper is published.
+- I led a team of me and 1 other student on this project. This repository represents work only done by me rather than the group as a whole. 
 - This project is still ongoing. This repository will be updated throughout the process.
 
