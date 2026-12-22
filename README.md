@@ -18,6 +18,7 @@ R. Utilized tidyverse(ggplot2, dpylr, etc.), ggalluvial, lmer4, lmertest, perfor
 - Data Visualization
 - Statistical Modeling
 - Multilevel Modeling
+- Team Leadership
 
 ## Key Findings
 Due to our project's results culminating in a paper about them, I refrain from interpreting the data.
