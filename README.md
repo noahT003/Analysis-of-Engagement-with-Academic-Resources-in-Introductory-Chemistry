@@ -13,13 +13,14 @@ Anonymized students from Fall 2023, Fall 2024, and Fall 2025 who took my univers
 R. Utilized ggplot2, tidyverse and lme4 packages.
 
 ## Methods
-- Data wrangling
-- Exploratory analysis
-- Visualization
-- Statistical modeling
+- Data Wrangling / Cleaning
+- Exploratory Analysis
+- Data Visualization
+- Statistical Modeling
+- Multilevel Modeling
 
 ## Key Findings
-Due to NDA restrictions, I refrain from interpreting the data.
+Due to our project's results culminating in a paper about them, I refrain from interpreting the data.
 
 ## Folders
 code: contains Rstudio code on my analysis / modeling / data wrangling process. The order of the workflow is the following:
@@ -35,6 +36,6 @@ code: contains Rstudio code on my analysis / modeling / data wrangling process. 
 
 
 ## Notes
-- Due to NDA restrictions, the original dataset nor can visualizations of it cannot be shared in this repository. Thus, only the code for this project is shared. If my code were to be ran on another dataset of similar contents, all that would have to be done is changing the file name of the dataset being loaded.
+- This set project is set to culminate in the publication of an academic paper on the results we have found. As such, I refrain from sharing the data and results until the paper is published. 
 - This project is still ongoing. This repository will be updated throughout the process.
 
